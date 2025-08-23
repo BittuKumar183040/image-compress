@@ -6,6 +6,8 @@ import { Upload, Download, Image as ImageIcon, X } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Image from "next/image";
 import RippleButton from "@/components/RippleButton";
+import JSZip from "jszip";
+import { saveAs } from "file-saver";
 
 interface ImageData {
   file: File;
@@ -50,13 +52,14 @@ export default function Home() {
     try {
       const formData = new FormData();
       formData.append("file", img.file);
-      formData.append("quality", quality.toString());
-      formData.append("remove_exif", removeExif.toString());
 
       const response = await axios.post(
-        "http://localhost:8000/api/jpeg/compress",
+        `http://127.0.0.1:8000/api/jpeg/compress?quality=${quality}&remove_exif=${removeExif}`,
         formData,
-        { responseType: "blob" }
+        {
+          headers: { "Content-Type": "multipart/form-data" },
+          responseType: "blob",
+        }
       );
 
       const url = URL.createObjectURL(new Blob([response.data]));
@@ -76,6 +79,29 @@ export default function Home() {
     }
   };
 
+  const handleCompressAll = async () => {
+    for (let i = 0; i < images.length; i++) {
+      if (!images[i].downloadUrl) {
+        await handleCompress(i);
+      }
+    }
+  };
+
+  const handleDownloadAll = async () => {
+    const zip = new JSZip();
+
+    for (let i = 0; i < images.length; i++) {
+      if (images[i].downloadUrl) {
+        const response = await fetch(images[i].downloadUrl);
+        const blob = await response.blob();
+        zip.file(`compressed-${i + 1}.jpg`, blob);
+      }
+    }
+
+    const content = await zip.generateAsync({ type: "blob" });
+    saveAs(content, "compressed-images.zip");
+  };
+
   const handleClearAll = async () => {
     for (let i = 0; i < images.length; i++) {
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -93,10 +119,10 @@ export default function Home() {
   };
 
   return (
-    <main className=" min-h-dvh w-full flex flex-col">
+    <main className="min-h-dvh w-full flex flex-col">
       <Navbar />
-      <div className=" w-full flex-1 flex items-center py-10 justify-center bg-white dark:bg-gray-900 ">
-        <div className=" container space-y-5 md:p-0 px-2">
+      <div className="w-full flex-1 flex items-center py-10 justify-center bg-white dark:bg-gray-900">
+        <div className="container space-y-5 md:p-0 px-2">
           <h1 className="text-xl font-bold text-gray-800 dark:text-gray-100 mb-6">
             JPEG Compressor (Multi-Image)
           </h1>
@@ -118,8 +144,8 @@ export default function Home() {
             </label>
           </div>
 
-          <div className=" flex gap-10 items-center">
-            <div className=" w-1/2">
+          <div className="flex gap-10 items-center">
+            <div className="w-1/2">
               <label className="block text-gray-700 dark:text-gray-300 font-medium mb-2">
                 Quality ({quality})
               </label>
@@ -132,7 +158,7 @@ export default function Home() {
                 className="w-full accent-blue-600"
               />
             </div>
-            <div className=" flex-1">
+            <div className="flex-1">
               <label className="block text-gray-700 dark:text-gray-300 font-medium mb-2">
                 Other Settings
               </label>
@@ -147,11 +173,14 @@ export default function Home() {
               </label>
             </div>
           </div>
-          {images.length == 0 && <div className=" h-48"></div>}
+
+          {images.length == 0 && <div className="h-48"></div>}
           {images.length > 0 && (
             <>
+              <div className="h-px w-full bg-gray-300 dark:bg-gray-700"></div>
+
               <div className="flex justify-end mb-4">
-                <RippleButton label={"Clear All"} onClick={handleClearAll} />
+                <RippleButton label={"Clear All"} icon={X} onClick={handleClearAll} />
               </div>
 
               <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
@@ -214,16 +243,28 @@ export default function Home() {
                   </div>
                 ))}
               </div>
+              <div className="flex justify-center gap-20">
+                {images.length > 0 && images.every((img) => img.downloadUrl) && (
+                  <RippleButton
+                    label="Download All"
+                    icon={Download}
+                    color="green"
+                    onClick={handleDownloadAll}
+                  />
+                )}
+
+                {images.length > 0 && (
+                  <RippleButton
+                    label="Compress All"
+                    icon={Upload}
+                    color="blue"
+                    onClick={handleCompressAll}
+                  />
+                )}
+              </div>
             </>
           )}
-
-          <div>
-            <p>Compress All</p>
-            <p>Download All</p>
-          </div>
-
         </div>
-
       </div>
     </main>
   );
